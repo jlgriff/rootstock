@@ -26,6 +26,7 @@ function runStack(cloud: string, options: StackOptions = {}) {
     "rootstock:sshPrivateKeyPassphrase": "example-passphrase",
     "rootstock:acmeEmail": "admin@example.com",
     "rootstock:sshCidr": "203.0.113.0/24",
+    "rootstock:sshHostKey": "ssh-ed25519 example",
     ...(options.projectId ? { "do:projectId": options.projectId } : {}),
     ...(options.image ? { "do:image": options.image } : {}),
     ...(options.sshAgent ? { "rootstock:sshAgent": "true" } : {}),
@@ -109,6 +110,7 @@ test("SSH agent authentication omits private keys and passphrases", () => {
   assert.ok(connections.length > 0);
   for (const connection of connections) {
     assert.equal(connection.agentSocketPath, "/tmp/example-agent.sock");
+    assert.equal(connection.hostKey, "ssh-ed25519 example");
     assert.ok(!("privateKey" in connection));
     assert.ok(!("privateKeyPassword" in connection));
   }

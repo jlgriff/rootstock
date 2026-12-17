@@ -1,0 +1,62 @@
+name: Deploy infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply changes to the existing DigitalOcean stack
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootstock-bootstrap-infrastructure
+  cancel-in-progress: false
+
+jobs:
+  infrastructure:
+    if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    environment: infrastructure
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - uses: pulumi/setup-pulumi@b374ceb6168550de27c6eba92e01c1a774040e11
+        with:
+          pulumi-version: 3.261.0
+      - run: npm ci
+      - name: Preview or apply the production stack
+        env:
+          COMMAND: ${{ inputs.apply && 'up' || 'preview' }}
+          STACK: ${{ vars.PULUMI_STACK }}
+          STACK_CONFIG: ${{ secrets.STACK_CONFIG }}
+          ROOTSTOCK_CLOUD: digitalocean
+          ROOTSTOCK_NAMESPACE: ${{ vars.ROOTSTOCK_NAMESPACE }}
+          ROOTSTOCK_PROJECT_ID: ${{ vars.ROOTSTOCK_PROJECT_ID }}
+          ROOTSTOCK_STATE_BUCKET: ${{ vars.ROOTSTOCK_STATE_BUCKET }}
+          ROOTSTOCK_STATE_REGION: ${{ vars.ROOTSTOCK_STATE_REGION }}
+          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_HOST_KEY: ${{ secrets.SSH_HOST_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          FIREWALL_ID: ${{ secrets.FIREWALL_ID }}
+          FIREWALL_TOKEN: ${{ secrets.FIREWALL_TOKEN }}
+        run: |
+          umask 077
+          printf '%s\n' "${STACK_CONFIG:?}" > "Pulumi.${STACK:?}.yaml"
+          unset STACK_CONFIG
+          args=(--stack "$STACK" --non-interactive --suppress-outputs)
+          if [[ $COMMAND == up ]]; then args+=(--yes); fi
+          ../tools/with-ssh.sh npm run bootstrap -- pulumi "$COMMAND" "${args[@]}"
