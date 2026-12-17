@@ -1,20 +1,80 @@
-name: Deployment
+name: Deploy application
 
 on:
-  push:
-    branches: [main]
-    paths: ['Cargo.*', 'src/**', 'templates/**', 'proxy/**', 'tests/**', '.github/workflows/deployment.yml']
-  pull_request:
-    paths: ['Cargo.*', 'src/**', 'templates/**', 'proxy/**', 'tests/**', '.github/workflows/deployment.yml']
+  workflow_call:
+    inputs:
+      app:
+        required: true
+        type: string
+      build_only:
+        type: boolean
+        default: false
+      expected_status:
+        type: string
+        default: '200'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.app }}
+  cancel-in-progress: false
 
 jobs:
-  acceptance:
+  build:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7.0.1
-      - name: Exclude optional examples
-        run: rm -rf "${GITHUB_WORKSPACE:?}/examples"
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2.9.3
-      - run: ./tests/acceptance/run.sh
-      - run: ./tests/sqlite/run.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build the production image
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          image="rootstock-$APP:$GITHUB_SHA"
+          docker build --platform linux/amd64 --provenance=false --tag "$image" .
+          docker image save "$image" | gzip > "$RUNNER_TEMP/image.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ inputs.app }}-${{ github.sha }}
+          path: ${{ runner.temp }}/image.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  deploy:
+    needs: build
+    if: ${{ !inputs.build_only }}
+    environment: ${{ inputs.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ inputs.app }}-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - run: cargo build --locked --release -p rootstock
+      - name: Deploy and verify one application
+        env:
+          APP: ${{ inputs.app }}
+          EXPECTED: ${{ inputs.expected_status }}
+          HEALTH_URL: ${{ secrets.HEALTH_URL }}
+          INVENTORY: ${{ secrets.ROOTSTOCK_INVENTORY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_HOST_KEY: ${{ secrets.SSH_HOST_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          FIREWALL_ID: ${{ secrets.FIREWALL_ID }}
+          FIREWALL_TOKEN: ${{ secrets.FIREWALL_TOKEN }}
+        run: |
+          mkdir "$RUNNER_TEMP/apps"
+          printf '%s' "${INVENTORY:?}" | base64 -d | tar xz -C "$RUNNER_TEMP/apps"
+          unset INVENTORY
+          tools/with-ssh.sh tools/deploy-image.sh "$RUNNER_TEMP/apps" "$APP" "$GITHUB_SHA" \
+            "$RUNNER_TEMP/image.tar.gz" "$HEALTH_URL" "$EXPECTED"

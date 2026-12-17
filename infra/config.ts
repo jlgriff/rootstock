@@ -52,6 +52,7 @@ export function getConnection(host: pulumi.Input<string>, cloud: InfraConfig["cl
   }
   return {
     host,
+    hostKey: config.get("sshHostKey") ?? process.env.SSH_HOST_KEY,
     user: config.get("sshUsername") ?? (cloud === "aws" ? "ubuntu" : "root"),
     ...(sshAgent ? { agentSocketPath: process.env.SSH_AUTH_SOCK } : {
       privateKey: config.requireSecret("sshPrivateKey"),

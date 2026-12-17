@@ -80,6 +80,7 @@ independent of the core workspace.
 
 - [Complete configuration reference](docs/configuration.md): CLI, app images, routing, environment,
   server setup, infrastructure settings, releases, rollback, and resource measurements.
+- [Production GitHub Actions](docs/actions.md) for manual app releases, health checks, image rollback and infrastructure changes.
 - [Web deployment template](templates/web/compose.yml) and [infrastructure template](infra/Pulumi.example.yaml).
 - [Leptos + Tailwind example](examples/leptos/README.md): a small Rust "under construction" site with a container image and healthcheck.
 - [SQLite + Litestream template](docs/sqlite-litestream.md): persistent databases, off-host backups,

@@ -1,0 +1,20 @@
+name: Deploy dashboard
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_only:
+        description: Build an image for local promotion without contacting the server
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/deployment.yml
+    with:
+      app: dashboard
+      build_only: ${{ inputs.build_only }}
+      expected_status: '401'

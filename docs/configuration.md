@@ -305,6 +305,7 @@ a matching name adopts them. Stack files are ignored even when their secrets are
 | `rootstock:sshCidr` | No | IPv4 CIDR permitted on TCP 22; defaults to `0.0.0.0/0` for existing-stack compatibility; samples require replacing a reserved CIDR |
 | `rootstock:sshUsername` | No | SSH bootstrap user; defaults to `ubuntu` on AWS and `root` on DigitalOcean; must support passwordless sudo |
 | `rootstock:sshAgent` | No | Use the local agent at `SSH_AUTH_SOCK`, omitting private key inputs; defaults to `false` for existing-stack compatibility |
+| `rootstock:sshHostKey` | Optional | Expected OpenSSH server public key. Falls back to `SSH_HOST_KEY` in hosted deployments |
 | `rootstock:sshPrivateKey` | Unless `sshAgent=true`, secret | Private key used by provisioning commands |
 | `rootstock:sshPrivateKeyPassphrase` | Optional secret | Passphrase for the private key; ignored in agent mode |
 | `rootstock:acmeEmail` | Yes | ACME account contact email for hosted domains |
@@ -375,6 +376,9 @@ Compose projects, removes only its own resources, and does not test public TLS o
 
 ## Remote releases and rollback
 
+[Production GitHub Actions](actions.md) cover manual app releases, image rollback,
+dashboard deployment, infrastructure previews and the full environment settings.
+
 [Docker's SSH transport](https://docs.docker.com/engine/security/protect-access/#use-ssh-to-protect-the-docker-daemon-socket)
 selects the target for every Docker call rootstock makes:
 
@@ -390,7 +394,7 @@ another checkout or deployment tool. Keep a complete inventory for each server t
 
 Record the previous image reference before deployment. Restore that reference in the ignored
 application `.env` and deploy again to roll back. Releases recreate containers in place and may
-briefly interrupt that application. There is no automatic rollback, release history, or database
+briefly interrupt that application. The CLI alone has no automatic rollback, release history, or database
 migration recovery. Changing an application directory or Compose project name creates a different
 project; it does not migrate or stop an existing deployment.
 
